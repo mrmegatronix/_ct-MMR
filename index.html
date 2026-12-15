@@ -116,7 +116,6 @@
             <div style="font-size: 1.1rem; color: #888; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 2rem;">
                 Scan QR Code at the counter to verify all transactions and cryptography logs.
             </div>
-            </div>
         </div>
 
         <!-- QR VERIFY VIEW -->
@@ -144,6 +143,8 @@
                 Scan to view historical draw results.
             </div>
         </div>
+
+    </div><!-- /#view-container -->
 
         <!-- Confetti logic -->
     <div id="confetti-container" style="position: absolute; inset: 0; pointer-events: none; z-index: 50; overflow: hidden;"></div>
@@ -225,8 +226,9 @@
                 evtName = 'thursday';
             }
             const evt = drawState[evtName] || drawState.thursday || drawState;
-            if (evt.currentPrize === 'generic' && drawState.generic) {
-                return { ...drawState.generic, currentPrize: 'generic', type: 'generic' };
+            const isGenericPrize = evt.currentPrize === 'generic' || evt.currentPrize === 'generic-countdown' || evt.currentPrize === 'generic-no-countdown';
+            if (isGenericPrize && drawState.generic) {
+                return { ...drawState.generic, currentPrize: drawState.generic.currentPrize || evt.currentPrize || 'generic', type: 'generic' };
             }
             return evt;
         }
@@ -262,8 +264,11 @@
             slides: document.getElementById('view-slides'),
             draw: document.getElementById('view-draw'),
             congrats: document.getElementById('view-congrats'),
+            'robs-advert': document.getElementById('view-robs-advert'),
             'winning-numbers': document.getElementById('view-winning-numbers'),
-                    };
+            'qr-verify': document.getElementById('view-qr-verify'),
+            'qr-archive': document.getElementById('view-qr-archive')
+        };
         const slidesWrapper = document.getElementById('slides-wrapper');
         const progressBar = document.getElementById('progress-bar');
         const lottoNumberEl = document.getElementById('lottery-number');
@@ -432,7 +437,14 @@
             if (newState && newState !== state) {
                 const { draw, ...rest } = newState;
                 if (draw) {
-                    state.draw = { ...(state.draw || {}), ...draw };
+                    const prevDraw = state.draw || {};
+                    const mergedDraw = { ...prevDraw, ...draw };
+                    ['thursday', 'sunday', 'generic'].forEach(k => {
+                        if (draw[k] && prevDraw[k] && typeof draw[k] === 'object' && typeof prevDraw[k] === 'object') {
+                            mergedDraw[k] = { ...prevDraw[k], ...draw[k] };
+                        }
+                    });
+                    state.draw = mergedDraw;
                 }
                 state = { ...state, ...rest };
                 
@@ -761,7 +773,7 @@
 
             // Render last drawn number in slots if not currently rolling
             const slotsContainer = document.querySelector('.slot-container');
-            if (slotsContainer && (!window.rollInterval || slotsContainer.querySelectorAll('.slot-strip').length === 0)) {
+            if (slotsContainer && !slotsRolling) {
                 const activeEvtData = getActiveDrawData(state.draw);
                 let curNum = '-';
                 if (activeEvtData.currentNumber !== undefined && activeEvtData.currentNumber !== null) {
@@ -769,6 +781,8 @@
                 } else if (state.draw.currentNumber !== undefined && state.draw.currentNumber !== null) {
                     curNum = state.draw.currentNumber;
                 }
+                const isBlankPlaceholder = curNum === '-' || curNum === '---' || curNum === null || curNum === undefined || curNum === '';
+                if (!window.rollInterval || isBlankPlaceholder || slotsContainer.querySelectorAll('.slot-strip').length === 0) {
                 const curPrize = activeEvtData.currentPrize || state.draw.currentPrize;
                 const titleEl = document.getElementById('draw-view-title');
                 if (titleEl) {
@@ -800,9 +814,8 @@
                 const digitsCount = Math.max(3, String(cfgMax).length);
 
                 let html = '';
-                const isBlankPlaceholder = curNum === '-' || curNum === '---' || curNum === null || curNum === undefined || curNum === '';
                 const displayStr = isBlankPlaceholder ? '-'.repeat(digitsCount) : String(curNum).padStart(digitsCount, '0');
-                if (slotsContainer.dataset.lastRendered !== displayStr) {
+                if (slotsContainer.dataset.lastRendered !== displayStr || (isBlankPlaceholder && slotsContainer.querySelectorAll('.slot-strip').length > 0)) {
                     for (let i = 0; i < displayStr.length; i++) {
                         const isDash = displayStr[i] === '-';
                         const cssClass = isDash ? 'slot-digit' : 'slot-digit locked';
@@ -811,6 +824,7 @@
                     }
                     slotsContainer.innerHTML = html;
                     slotsContainer.dataset.lastRendered = displayStr;
+                }
                 }
             }
 
@@ -828,11 +842,13 @@
             
             const diff = target.getTime() - nzNow.getTime();
             
-            // If the draw time was more than 2 hours ago, it's definitely over. 
-            // Auto-advance the state to the next Thursday.
+            // If the draw time was more than 14 hours ago, it's definitely over. 
+            // Auto-advance the state to the next draw.
             if (diff < -(14 * 60 * 60 * 1000)) {
                 state.nextDrawTime = getNextDrawTime();
-                localStorage.setItem('mmr_state_v5', JSON.stringify(state));
+                const stateWithoutSlides = { ...state };
+                delete stateWithoutSlides.slides;
+                localStorage.setItem('mmr_state_v5', JSON.stringify(stateWithoutSlides));
                 return '<span>Calculating next draw...</span>';
             }
 
@@ -1324,6 +1340,7 @@
                 slides[currentSlideIdx].classList.remove('active');
                 currentSlideIdx = (currentSlideIdx + 1) % slides.length;
                 slides[currentSlideIdx].classList.add('active');
+                playActiveCarousel();
                 
                 const nextDur = customSlideDuration || parseInt(slides[currentSlideIdx].getAttribute('data-duration')) || 30000;
                 
@@ -1403,6 +1420,7 @@
             
             if (window.rollInterval) {
                 clearInterval(window.rollInterval);
+                window.rollInterval = null;
             }
             if (window.lockTimeouts) {
                 window.lockTimeouts.forEach(t => clearTimeout(t));
@@ -1424,7 +1442,7 @@
                 } else if (pKey === 'bonus') {
                     titleEl.innerText = "BONUS PRIZE DRAW";
                     titleEl.style.color = "#ffd700";
-                } else if (pKey === 'generic') {
+                } else if (pKey === 'generic' || pKey === 'generic-countdown' || pKey === 'generic-no-countdown') {
                     titleEl.innerText = "DRAWING NUMBER";
                     titleEl.style.color = "#fbbf24";
                 } else if (pKey === 'voucher') {
@@ -1488,6 +1506,11 @@
             
             if (window.rollInterval) {
                 clearInterval(window.rollInterval);
+                window.rollInterval = null;
+            }
+            if (window._rollFailsafe) {
+                clearTimeout(window._rollFailsafe);
+                window._rollFailsafe = null;
             }
             if (window.lockTimeouts) {
                 window.lockTimeouts.forEach(t => clearTimeout(t));
@@ -1852,7 +1875,7 @@
                     const parsed = JSON.parse(storedState);
                     // Force-clear slides from storage to ensure fresh fetch from CSV
                     delete parsed.slides; 
-                    if (parsed.nextDrawTime && new Date(parsed.nextDrawTime).getTime() < getNZDate().getTime()) {
+                    if (parsed.nextDrawTime && new Date(parsed.nextDrawTime).getTime() < getNZDate().getTime() - (2 * 60 * 60 * 1000)) {
                         parsed.nextDrawTime = getNextDrawTime();
                     }
                     updateState(parsed); 
@@ -1965,10 +1988,18 @@
                 } else if (path === '/activeView') {
                     updateState({ activeView: rawData });
                 } else if (path.startsWith('/draw')) {
-                    if (path === '/draw') updateState({ draw: rawData });
-                    else {
-                        const key = path.replace('/draw/', '');
-                        updateState({ draw: { [key]: rawData } });
+                    if (path === '/draw') {
+                        updateState({ draw: rawData });
+                    } else {
+                        const parts = path.replace(/^\/draw\//, '').split('/');
+                        let patchObj = {};
+                        let cur = patchObj;
+                        for (let i = 0; i < parts.length - 1; i++) {
+                            cur[parts[i]] = {};
+                            cur = cur[parts[i]];
+                        }
+                        cur[parts[parts.length - 1]] = rawData;
+                        updateState({ draw: patchObj });
                     }
                 }
             } catch(err) {
