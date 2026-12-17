@@ -88,7 +88,7 @@
         <!-- CONGRATS VIEW -->
         <div id="view-congrats" class="view" style="display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 4rem;">
             <div class="congrats-title" style="font-size: clamp(4rem, 10vw, 8rem); margin-bottom: 3rem; text-shadow: 0 0 40px rgba(255, 215, 0, 0.8);">CONGRATULATIONS</div>
-            <div class="congrats-subtitle" style="font-size: 6vmin; line-height: 1.5; font-weight: 800; text-shadow: 0 0 20px rgba(255, 255, 255, 0.5); padding: 0 4rem;">To all our lucky winners!<br>Thank you for participating, we hope to see you next time.</div>
+            <div class="congrats-subtitle" style="font-size: 4.8vmin; line-height: 1.5; font-weight: 800; text-shadow: 0 0 20px rgba(255, 255, 255, 0.5); padding: 0 2rem; max-width: 92%; white-space: nowrap;">Thank you for all your support this year!<br>&amp; we hope to see you again in the New Year!</div>
         </div>
         
         <!-- ROBS ADVERT VIEW -->
@@ -555,7 +555,8 @@
                 prizesLeft: prizesLeft,
                 activeEvent: state.draw.activeEvent,
                 thuEnabled: !!(state.draw.thursday && state.draw.thursday.enabled !== false),
-                sunEnabled: !!(state.draw.sunday && state.draw.sunday.enabled)
+                sunEnabled: !!(state.draw.sunday && state.draw.sunday.enabled),
+                showPrizeCounts: !!(activeDrawDataObjForCache.showPrizeCounts || (state.draw && state.draw.showPrizeCounts))
             });
             if (state.activeView === 'slides' && (state.activeView !== lastActiveView || currentSlidesJson !== lastRenderedSlidesJson)) {
                 renderSlides(state.slides);
@@ -1084,17 +1085,22 @@
             const prevPool = Number(activeEvtData.lastPool || (state.draw && state.draw.lastWeekPool) || activeEvtData.cfgPrevPool || 0);
             const prevWinners = Number(activeEvtData.lastWinners || (state.draw && state.draw.lastWeekWinners) || activeEvtData.cfgPrevWinners || 0);
 
+            const showPrizeCounts = !!(activeEvtData.showPrizeCounts || (state.draw && state.draw.showPrizeCounts));
             const drawType = activeEvt.type || 'full';
             if (isCurrentEventEnabled && !isDrawFinished && (drawType === 'full' || drawType === 'manual')) {
-                if (!isTBC) {
-                    if (t100 > 0) advertSlides.push({ title: `${t100Str} x $100 TRAYS`, subtitle: "🥩 Premium Assorted Meat Trays to be won!! 🥩", type: "advert", advertType: "p100", duration: 30000 });
-                    if (t50 > 0) advertSlides.push({ title: `${t50Str} x $50 TRAYS`, subtitle: "🍗 Premium Assorted Meat Trays to be won!! 🍗", type: "advert", advertType: "p50", duration: 30000 });
-                    if (t25 > 0) advertSlides.push({ title: `${t25Str} x $25 TRAYS`, subtitle: "🥓 Premium Assorted Meat Trays to be won!! 🥓", type: "advert", advertType: "p25", duration: 30000 });
-                    if (vCount > 0) advertSlides.push({ title: `${vCountStr} x VOUCHERS`, subtitle: "🎫 Vouchers to be won!! 🎫", type: "advert", advertType: "vouchers", duration: 30000 });
-                    if (totalPrizes > 0) {
-                        advertSlides.push({ title: `TOTAL PRIZES: ${totalPrizesStr}`, subtitle: "🍖 Premium Assorted Meat Trays must be won!! 🍖", type: "advert", advertType: "total", duration: 20000 });
-                        advertSlides.push({ title: `TOTAL PRIZE POOL: ${totalPoolStr}`, subtitle: `🔥 in ${poolWording} Monster Meat Raffle Draw! 🔥`, type: "advert", advertType: "pool", duration: 25000 });
+                if (showPrizeCounts) {
+                    if (!isTBC) {
+                        if (t100 > 0) advertSlides.push({ title: `${t100Str} x $100 TRAYS`, subtitle: "🥩 Premium Assorted Meat Trays to be won!! 🥩", type: "advert", advertType: "p100", duration: 30000 });
+                        if (t50 > 0) advertSlides.push({ title: `${t50Str} x $50 TRAYS`, subtitle: "🍗 Premium Assorted Meat Trays to be won!! 🍗", type: "advert", advertType: "p50", duration: 30000 });
+                        if (t25 > 0) advertSlides.push({ title: `${t25Str} x $25 TRAYS`, subtitle: "🥓 Premium Assorted Meat Trays to be won!! 🥓", type: "advert", advertType: "p25", duration: 30000 });
+                        if (vCount > 0) advertSlides.push({ title: `${vCountStr} x VOUCHERS`, subtitle: "🎫 Vouchers to be won!! 🎫", type: "advert", advertType: "vouchers", duration: 30000 });
+                        if (totalPrizes > 0) {
+                            advertSlides.push({ title: `TOTAL PRIZES: ${totalPrizesStr}`, subtitle: "🍖 Premium Assorted Meat Trays must be won!! 🍖", type: "advert", advertType: "total", duration: 20000 });
+                            advertSlides.push({ title: `TOTAL PRIZE POOL: ${totalPoolStr}`, subtitle: `🔥 in ${poolWording} Monster Meat Raffle Draw! 🔥`, type: "advert", advertType: "pool", duration: 25000 });
+                        }
                     }
+                } else {
+                    advertSlides.push({ title: "$3000 IN PRIZES TONIGHT", subtitle: "🎁 With Bonus Surprise Prizes! 🎁", type: "advert", advertType: "pool", duration: 30000 });
                 }
                 advertSlides.push({ title: "TICKETS ON SALE", subtitle: `🎟️ TICKETS ${ticketsWording} 🎟️`, type: "advert", advertType: "tickets", duration: 25000 });
                 advertSlides.push({ title: "MONSTER MEAT RAFFLE", subtitle: `🔥 DRAW STARTS ${drawWording} 🔥`, type: "advert", advertType: "draw_time", duration: 25000 });
@@ -1217,7 +1223,11 @@
                         
                         ${slide.type === 'countdown' 
                             ? `<div class="slide-countdown slide-countdown-timer" style="position: relative; z-index: 2;">${timeHtml}</div>
-                               ${isTBC ? 
+                               ${!showPrizeCounts ?
+                               `<div class="countdown-prizes-summary" style="position: relative; z-index: 2; margin-top: 2rem; display: flex; justify-content: center; font-size: clamp(1.4rem, 2.2vw, 2.4rem); font-weight: 900; background: rgba(0,0,0,0.85); padding: 1.2rem clamp(2rem, 4vw, 3.5rem); border-radius: 2rem; border: 2px solid rgba(255,255,255,0.2); box-shadow: 0 15px 35px rgba(0,0,0,0.6), 0 0 25px rgba(255,255,255,0.05); max-width: 90%; margin-left: auto; margin-right: auto; box-sizing: border-box; color: #fbbf24; text-shadow: 0 0 15px rgba(251, 191, 36, 0.85), 0 0 30px rgba(251, 191, 36, 0.45); letter-spacing: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                 $3000 IN PRIZES TONIGHT • WITH BONUS SURPRISE PRIZES!
+                               </div>`
+                             : isTBC ? 
                                `<div class="countdown-prizes-summary" style="position: relative; z-index: 2; margin-top: 2rem; display: flex; justify-content: center; font-size: clamp(1.8rem, 3vw, 3.2rem); font-weight: 900; background: rgba(0,0,0,0.85); padding: 1.2rem clamp(2rem, 4vw, 3.5rem); border-radius: 2rem; border: 2px solid rgba(255,255,255,0.2); box-shadow: 0 15px 35px rgba(0,0,0,0.6), 0 0 25px rgba(255,255,255,0.05); max-width: 90%; margin-left: auto; margin-right: auto; box-sizing: border-box; color: #fbbf24; text-shadow: 0 0 15px rgba(251, 191, 36, 0.85), 0 0 30px rgba(251, 191, 36, 0.45); letter-spacing: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                                  PRIZES: T.B.C.
                                </div>`
